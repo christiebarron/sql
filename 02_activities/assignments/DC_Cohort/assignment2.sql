@@ -24,6 +24,10 @@ All the other rows will remain the same. */
 --QUERY 1
 
 
+SELECT 
+product_name || ', ' || COALESCE(product_size, '')|| ' (' || COALESCE(product_qty_type, '') || ')'
+FROM product
+;
 
 
 --END QUERY
@@ -41,7 +45,10 @@ HINT: One of these approaches uses ROW_NUMBER() and one uses DENSE_RANK().
 Filter the visits to dates before April 29, 2022. */
 --QUERY 2
 
-
+SELECT customer_id, market_date,
+	ROW_NUMBER() OVER (PARTITION BY customer_id
+		ORDER BY market_date) AS customer_visit_count
+FROM (SELECT DISTINCT customer_id, market_date FROM customer_purchases WHERE market_date < '2022-04-29')
 
 
 --END QUERY
@@ -53,8 +60,14 @@ only the customer’s most recent visit.
 HINT: Do not use the previous visit dates filter. */
 --QUERY 3
 
-
-
+WITH visit_rank AS (
+SELECT customer_id, market_date,
+	ROW_NUMBER() OVER (PARTITION BY customer_id
+		ORDER BY  market_date DESC) AS customer_visit_count
+FROM (SELECT DISTINCT customer_id, market_date FROM customer_purchases WHERE market_date < '2022-04-29')
+) 
+SELECT * FROM visit_rank WHERE customer_visit_count =1
+;
 
 --END QUERY
 
@@ -65,10 +78,12 @@ customer_purchases table that indicates how many different times that customer h
 You can make this a running count by including an ORDER BY within the PARTITION BY if desired.
 Filter the visits to dates before April 29, 2022. */
 --QUERY 4
-
-
-
-
+SELECT customer_id, product_id, market_date,transaction_time,
+COUNT(product_id)  OVER(PARTITION BY customer_id,product_id
+	ORDER BY market_date, transaction_time) AS customer_product_count
+FROM customer_purchases
+WHERE market_date < '2022-04-29'
+;
 --END QUERY
 
 
@@ -84,19 +99,21 @@ Remove any trailing or leading whitespaces. Don't just use a case statement for 
 
 Hint: you might need to use INSTR(product_name,'-') to find the hyphens. INSTR will help split the column. */
 --QUERY 5
-
-
-
-
+SELECT 
+	CASE 
+		WHEN product_name LIKE ('%-%') THEN TRIM(SUBSTR(product_name, INSTR(product_name, '-')+1) )
+		WHEN product_name NOT LIKE ('%-%') THEN NULL
+	END AS hypthen_substring
+FROM product;
 --END QUERY
 
 
 /* 2. Filter the query to show any product_size value that contain a number with REGEXP. */
 --QUERY 6
-
-
-
-
+SELECT * 
+FROM (SELECT *, product_size REGEXP '[0-9]' as digit_check FROM product)
+WHERE digit_check > 0
+;
 --END QUERY
 
 
@@ -110,12 +127,27 @@ HINT: There are a possibly a few ways to do this query, but if you're struggling
 3) Query the second temp table twice, once for the best day, once for the worst day, 
 with a UNION binding them. */
 --QUERY 7
-
-
-
-
+WITH day_sales AS (
+SELECT market_date, SUM(quantity * cost_to_customer_per_qty) as daily_revenue
+FROM customer_purchases
+GROUP BY market_date
+),
+ranked_day_sales AS (
+SELECT *, 
+	ROW_NUMBER() OVER(ORDER BY daily_revenue) as revenue_rank, -- revenue rank
+	COUNT(*) OVER() AS total_rows, -- total rows over whole dataset
+     MAX(daily_revenue) OVER() AS revenue_max, -- maxiumum revenue
+     MIN(daily_revenue) OVER() AS revenue_min -- minimum revenue
+FROM day_sales
+)
+SELECT *
+FROM ranked_day_sales
+WHERE daily_revenue = revenue_max
+UNION ALL 
+SELECT * 
+FROM ranked_day_sales
+WHERE  daily_revenue = revenue_min
 --END QUERY
-
 
 
 /* SECTION 3 */
@@ -131,9 +163,29 @@ Think a bit about the row counts: how many distinct vendors, product names are t
 How many customers are there (y). 
 Before your final group by you should have the product of those two queries (x*y).  */
 --QUERY 8
-
-
-
+WITH vendor_product AS (
+SELECT DISTINCT v.vendor_name, p.product_name, cspr.cost_to_customer_per_qty, cspr.cost_to_customer_per_qty*5 AS cost_per_5_qty 
+FROM vendor_inventory as vi
+LEFT JOIN vendor as v
+	ON vi.vendor_id = v.vendor_id
+LEFT JOIN product as p
+	ON vi.product_id = p.product_id
+LEFT JOIN customer_purchases as cspr
+	ON vi.product_id = cspr.product_id
+), 
+customer_ids AS (
+SELECT DISTINCT customer_id
+	FROM customer
+),
+vendor_product_customer AS (
+SELECT * 
+FROM vendor_product
+CROSS JOIN customer_ids 
+) 
+SELECT vendor_name, product_name, sum(cost_per_5_qty) as total_revenue
+FROM vendor_product_customer
+GROUP BY vendor_name, product_name
+;
 
 --END QUERY
 
@@ -144,20 +196,32 @@ This table will contain only products where the `product_qty_type = 'unit'`.
 It should use all of the columns from the product table, as well as a new column for the `CURRENT_TIMESTAMP`.  
 Name the timestamp column `snapshot_timestamp`. */
 --QUERY 9
-
-
-
-
+CREATE TABLE product_units (
+    product_id INTEGER,
+    product_name TEXT,
+	product_size TEXT,
+	product_category_id INTEGER,
+    product_qty_type TEXT,
+    timestamp DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+SELECT * FROM product_units; --check
+-- insert
+INSERT INTO product_units
+SELECT *, CURRENT_TIMESTAMP as timestamp
+FROM product
+WHERE product_qty_type = 'unit'
+;
+SELECT * FROM product_units; --check
 --END QUERY
 
 
 /*2. Using `INSERT`, add a new row to the product_units table (with an updated timestamp). 
 This can be any product you desire (e.g. add another record for Apple Pie). */
 --QUERY 10
-
-
-
-
+SELECT * FROM product_units;
+INSERT INTO product_units (product_id, product_name, product_size, product_category_id, product_qty_type, timestamp)
+VALUES (3, 'Poblano Peppers - Organic', 'large', 1, 'unit', CURRENT_TIMESTAMP)
+SELECT * FROM product_units;
 --END QUERY
 
 
@@ -166,10 +230,9 @@ This can be any product you desire (e.g. add another record for Apple Pie). */
 
 HINT: If you don't specify a WHERE clause, you are going to have a bad time.*/
 --QUERY 11
-
-
-
-
+DELETE 
+FROM product_units
+WHERE product_id = 3 AND timestamp < '2026-04-05 23:55:45'
 --END QUERY
 
 
@@ -190,10 +253,35 @@ Finally, make sure you have a WHERE statement to update the right row,
 	you'll need to use product_units.product_id to refer to the correct row within the product_units table. 
 When you have all of these components, you can run the update statement. */
 --QUERY 12
+ALTER TABLE product_units
+ADD current_quantity INT;
 
-
-
-
+WITH latest_quantity AS (
+SELECT product_id, quantity
+FROM (
+SELECT  product_id, quantity, market_date,
+	ROW_NUMBER() OVER(partition by product_id
+		ORDER BY market_date DESC) as rank_order
+FROM vendor_inventory 
+) as vi
+WHERE rank_order = 1
+),
+insert_values AS (
+SELECT 
+	pu.product_id, 
+	coalesce(latest_quantity.quantity, 0)  as quantity 
+FROM product_units as pu
+LEFT JOIN  latest_quantity
+	ON pu.product_id = latest_quantity.product_id 
+)
+UPDATE product_units 
+SET current_quantity = (
+	SELECT quantity
+	FROM insert_values 
+	WHERE insert_values.product_id = product_units.product_id
+	)
+;
+select * from product_units;
 --END QUERY
 
 

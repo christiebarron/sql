@@ -1,0 +1,302 @@
+<?xml version="1.0" encoding="UTF-8"?><sqlb_project><db path="farmersmarket.db" readonly="0" foreign_keys="1" case_sensitive_like="0" temp_store="0" wal_autocheckpoint="1000" synchronous="2"/><attached/><window><main_tabs open="structure browser pragmas query" current="3"/></window><tab_structure><column_width id="0" width="300"/><column_width id="1" width="0"/><column_width id="2" width="100"/><column_width id="3" width="7306"/><column_width id="4" width="0"/><expanded_item id="0" parent="1"/><expanded_item id="1" parent="1"/><expanded_item id="2" parent="1"/><expanded_item id="3" parent="1"/><expanded_item id="4" parent="1"/></tab_structure><tab_browse><table title="product_category" custom_title="0" dock_id="1" table="4,16:mainproduct_category"/><dock_state state="000000ff00000000fd00000001000000020000042b000002bbfc0100000001fb000000160064006f0063006b00420072006f007700730065003101000000000000042b0000010100ffffff000002d90000000000000004000000040000000800000008fc00000000"/><default_encoding codec=""/><browse_table_settings><table schema="main" name="booth" show_row_id="0" encoding="" plot_x_axis="" unlock_view_pk="_rowid_" freeze_columns="0"><sort/><column_widths><column index="1" value="104"/><column index="2" value="125"/><column index="3" value="300"/><column index="4" value="83"/></column_widths><filter_values/><conditional_formats/><row_id_formats/><display_formats/><hidden_columns/><plot_y_axes/><global_filter/></table><table schema="main" name="customer" show_row_id="0" encoding="" plot_x_axis="" unlock_view_pk="_rowid_" freeze_columns="0"><sort/><column_widths><column index="1" value="89"/><column index="2" value="147"/><column index="3" value="145"/><column index="4" value="158"/></column_widths><filter_values/><conditional_formats/><row_id_formats/><display_formats/><hidden_columns/><plot_y_axes/><global_filter/></table><table schema="main" name="customer_purchases" show_row_id="0" encoding="" plot_x_axis="" unlock_view_pk="_rowid_" freeze_columns="0"><sort/><column_widths><column index="1" value="80"/><column index="2" value="73"/><column index="3" value="91"/><column index="4" value="91"/><column index="5" value="62"/><column index="6" value="184"/><column index="7" value="119"/></column_widths><filter_values/><conditional_formats/><row_id_formats/><display_formats/><hidden_columns/><plot_y_axes/><global_filter/></table><table schema="main" name="product" show_row_id="0" encoding="" plot_x_axis="" unlock_view_pk="_rowid_" freeze_columns="0"><sort/><column_widths><column index="1" value="80"/><column index="2" value="206"/><column index="3" value="93"/><column index="4" value="145"/><column index="5" value="124"/></column_widths><filter_values/><conditional_formats/><row_id_formats/><display_formats/><hidden_columns/><plot_y_axes/><global_filter/></table><table schema="main" name="product_category" show_row_id="0" encoding="" plot_x_axis="" unlock_view_pk="_rowid_" freeze_columns="0"><sort/><column_widths><column index="1" value="144"/><column index="2" value="167"/></column_widths><filter_values/><conditional_formats/><row_id_formats/><display_formats/><hidden_columns/><plot_y_axes/><global_filter/></table></browse_table_settings></tab_browse><tab_sql><sql name="SQL 1*">/* ASSIGNMENT 2 */
+--Please write responses between the QUERY # and END QUERY blocks
+/* SECTION 2 */
+
+-- COALESCE
+/* 1. Our favourite manager wants a detailed long list of products, but is afraid of tables! 
+We tell them, no problem! We can produce a list with all of the appropriate details. 
+
+Using the following syntax you create our super cool and not at all needy manager a list:
+
+SELECT 
+product_name || ', ' || product_size|| ' (' || product_qty_type || ')'
+FROM product
+
+
+But wait! The product table has some bad data (a few NULL values). 
+Find the NULLs and then using COALESCE, replace the NULL with a blank for the first column with
+nulls, and 'unit' for the second column with nulls. 
+
+**HINT**: keep the syntax the same, but edited the correct components with the string. 
+The `||` values concatenate the columns into strings. 
+Edit the appropriate columns -- you're making two edits -- and the NULL rows will be fixed. 
+All the other rows will remain the same. */
+--QUERY 1
+SELECT 
+product_name || ', ' || COALESCE(product_size, '')|| ' (' || COALESCE(product_qty_type, 'unit') || ')'
+FROM product
+;
+--END QUERY
+
+
+--Windowed Functions
+/* 1. Write a query that selects from the customer_purchases table and numbers each customer’s  
+visits to the farmer’s market (labeling each market date with a different number). 
+Each customer’s first visit is labeled 1, second visit is labeled 2, etc. 
+
+You can either display all rows in the customer_purchases table, with the counter changing on
+each new market date for each customer, or select only the unique market dates per customer 
+(without purchase details) and number those visits. 
+HINT: One of these approaches uses ROW_NUMBER() and one uses DENSE_RANK(). 
+Filter the visits to dates before April 29, 2022. */
+--QUERY 2
+
+SELECT customer_id, market_date,
+	ROW_NUMBER() OVER (PARTITION BY customer_id
+		ORDER BY market_date) AS customer_visit_count
+FROM (SELECT DISTINCT customer_id, market_date FROM customer_purchases WHERE market_date &lt; '2022-04-29')
+
+--END QUERY
+
+
+/* 2. Reverse the numbering of the query so each customer’s most recent visit is labeled 1, 
+then write another query that uses this one as a subquery (or temp table) and filters the results to 
+only the customer’s most recent visit.
+HINT: Do not use the previous visit dates filter. */
+--QUERY 3
+
+WITH visit_rank AS (
+SELECT customer_id, market_date,
+	ROW_NUMBER() OVER (PARTITION BY customer_id
+		ORDER BY  market_date DESC) AS customer_visit_count
+FROM (SELECT DISTINCT customer_id, market_date FROM customer_purchases WHERE market_date &lt; '2022-04-29')
+) 
+SELECT * FROM visit_rank WHERE customer_visit_count =1
+;
+
+--END QUERY
+
+
+/* 3. Using a COUNT() window function, include a value along with each row of the 
+customer_purchases table that indicates how many different times that customer has purchased that product_id. 
+
+You can make this a running count by including an ORDER BY within the PARTITION BY if desired.
+Filter the visits to dates before April 29, 2022. */
+--QUERY 4
+SELECT * FROM customer_purchases;
+SELECT customer_id, product_id, market_date,transaction_time,
+COUNT(product_id)  OVER(PARTITION BY customer_id,product_id
+	ORDER BY market_date, transaction_time) AS customer_product_count
+FROM customer_purchases
+WHERE market_date &lt; '2022-04-29'
+;
+--END QUERY
+
+
+-- String manipulations
+/* 1. Some product names in the product table have descriptions like &quot;Jar&quot; or &quot;Organic&quot;. 
+These are separated from the product name with a hyphen. 
+Create a column using SUBSTR (and a couple of other commands) that captures these, but is otherwise NULL. 
+Remove any trailing or leading whitespaces. Don't just use a case statement for each product! 
+
+| product_name               | description |
+|----------------------------|-------------|
+| Habanero Peppers - Organic | Organic     |
+
+Hint: you might need to use INSTR(product_name,'-') to find the hyphens. INSTR will help split the column. */
+--QUERY 5
+SELECT 
+	CASE 
+		WHEN product_name LIKE ('%-%') THEN TRIM(SUBSTR(product_name, INSTR(product_name, '-')+1) )
+		WHEN product_name NOT LIKE ('%-%') THEN NULL
+	END AS hypthen_substring
+FROM product;
+--END QUERY
+
+
+/* 2. Filter the query to show any product_size value that contain a number with REGEXP. */
+--QUERY 6
+SELECT * 
+FROM (SELECT *, product_size REGEXP '[0-9]' as digit_check FROM product)
+WHERE digit_check &gt; 0
+;
+--END QUERY
+
+
+-- UNION
+/* 1. Using a UNION, write a query that displays the market dates with the highest and lowest total sales.
+
+HINT: There are a possibly a few ways to do this query, but if you're struggling, try the following: 
+1) Create a CTE/Temp Table to find sales values grouped dates; 
+2) Create another CTE/Temp table with a rank windowed function on the previous query to create 
+&quot;best day&quot; and &quot;worst day&quot;; 
+3) Query the second temp table twice, once for the best day, once for the worst day, 
+with a UNION binding them. */
+--QUERY 7
+
+SELECT * FROM customer_purchases;
+WITH day_sales AS (
+SELECT market_date, SUM(quantity * cost_to_customer_per_qty) as daily_revenue
+FROM customer_purchases
+GROUP BY market_date
+),
+ranked_day_sales AS (
+SELECT *, 
+	ROW_NUMBER() OVER(ORDER BY daily_revenue) as revenue_rank,
+	COUNT(*) OVER() AS total_rows,
+     MAX(daily_revenue) OVER() AS revenue_max,
+     MIN(daily_revenue) OVER() AS revenue_min
+FROM day_sales
+)
+SELECT *
+FROM ranked_day_sales
+WHERE daily_revenue = revenue_max
+UNION ALL 
+SELECT * 
+FROM ranked_day_sales
+WHERE  daily_revenue = revenue_min
+
+
+--END QUERY
+
+
+
+/* SECTION 3 */
+
+-- Cross Join
+/*1. Suppose every vendor in the `vendor_inventory` table had 5 of each of their products to sell to **every** 
+customer on record. How much money would each vendor make per product? 
+Show this by vendor_name and product name, rather than using the IDs.
+
+HINT: Be sure you select only relevant columns and rows. 
+Remember, CROSS JOIN will explode your table rows, so CROSS JOIN should likely be a subquery. 
+Think a bit about the row counts: how many distinct vendors, product names are there (x)?
+How many customers are there (y). 
+Before your final group by you should have the product of those two queries (x*y).  */
+--QUERY 8
+--SELECT * FROM vendor_inventory;
+WITH vendor_product AS (
+SELECT DISTINCT v.vendor_name, p.product_name, cspr.cost_to_customer_per_qty, cspr.cost_to_customer_per_qty*5 AS cost_per_5_qty 
+FROM vendor_inventory as vi
+LEFT JOIN vendor as v
+	ON vi.vendor_id = v.vendor_id
+LEFT JOIN product as p
+	ON vi.product_id = p.product_id
+LEFT JOIN customer_purchases as cspr
+	ON vi.product_id = cspr.product_id
+), 
+customer_ids AS (
+SELECT DISTINCT customer_id
+	FROM customer
+),
+vendor_product_customer AS (
+SELECT * 
+FROM vendor_product
+CROSS JOIN customer_ids 
+) 
+SELECT vendor_name, product_name, sum(cost_per_5_qty) as total_revenue
+FROM vendor_product_customer
+GROUP BY vendor_name, product_name
+;
+
+
+--END QUERY
+
+
+-- INSERT
+/*1.  Create a new table &quot;product_units&quot;. 
+This table will contain only products where the `product_qty_type = 'unit'`. 
+It should use all of the columns from the product table, as well as a new column for the `CURRENT_TIMESTAMP`.  
+Name the timestamp column `snapshot_timestamp`. */
+--QUERY 9
+
+--create table
+CREATE TABLE product_units (
+    product_id INTEGER,
+    product_name TEXT,
+	product_size TEXT,
+	product_category_id INTEGER,
+    product_qty_type TEXT,
+    timestamp DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+SELECT * FROM product_units;
+-- insert
+INSERT INTO product_units
+SELECT *, CURRENT_TIMESTAMP as timestamp
+FROM product
+WHERE product_qty_type = 'unit'
+;
+SELECT * FROM product_units;
+--END QUERY
+
+
+/*2. Using `INSERT`, add a new row to the product_units table (with an updated timestamp). 
+This can be any product you desire (e.g. add another record for Apple Pie). */
+--QUERY 10
+SELECT * FROM product_units;
+INSERT INTO product_units (product_id, product_name, product_size, product_category_id, product_qty_type, timestamp)
+VALUES (3, 'Poblano Peppers - Organic', 'large', 1, 'unit', CURRENT_TIMESTAMP)
+SELECT * FROM product_units;
+
+--END QUERY
+
+
+-- DELETE
+/* 1. Delete the older record for the whatever product you added. 
+
+HINT: If you don't specify a WHERE clause, you are going to have a bad time.*/
+--QUERY 11
+DELETE 
+FROM product_units
+WHERE product_id = 3 AND timestamp &lt; '2026-04-05 23:55:45'
+
+
+
+--END QUERY
+
+
+-- UPDATE
+/* 1.We want to add the current_quantity to the product_units table. 
+First, add a new column, current_quantity to the table using the following syntax.
+
+ALTER TABLE product_units
+ADD current_quantity INT;
+
+Then, using UPDATE, change the current_quantity equal to the last quantity value from the vendor_inventory details.
+
+HINT: This one is pretty hard. 
+First, determine how to get the &quot;last&quot; quantity per product. 
+Second, coalesce null values to 0 (if you don't have null values, figure out how to rearrange your query so you do.) 
+Third, SET current_quantity = (...your select statement...), remembering that WHERE can only accommodate one column. 
+Finally, make sure you have a WHERE statement to update the right row, 
+	you'll need to use product_units.product_id to refer to the correct row within the product_units table. 
+When you have all of these components, you can run the update statement. */
+--QUERY 12
+
+-- add column
+ALTER TABLE product_units
+ADD current_quantity INT;
+
+WITH latest_quantity AS (
+SELECT product_id, quantity
+FROM (
+SELECT  product_id, quantity, market_date,
+	ROW_NUMBER() OVER(partition by product_id
+		ORDER BY market_date DESC) as rank_order
+FROM vendor_inventory 
+) as vi
+WHERE rank_order = 1
+),
+insert_values AS (
+SELECT 
+	pu.product_id, 
+	coalesce(latest_quantity.quantity, 0)  as quantity 
+FROM product_units as pu
+LEFT JOIN  latest_quantity
+	ON pu.product_id = latest_quantity.product_id 
+)
+UPDATE product_units 
+SET current_quantity = (
+	SELECT quantity
+	FROM insert_values 
+	WHERE insert_values.product_id = product_units.product_id
+	)
+;
+
+select * from product_units;
+
+--END QUERY
+
+
+
+</sql><current_tab id="0"/></tab_sql></sqlb_project>
